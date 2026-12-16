@@ -104,4 +104,8 @@ export const INDIAN_STATES = [
   "Ladakh",
   "Lakshadweep",
   "Puducherry",
+<<<<<<< HEAD
 ];
+=======
+];
+>>>>>>> 545702281b7db7cd056024165dddc08c91a3533c
