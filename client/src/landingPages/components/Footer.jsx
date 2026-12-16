@@ -1,18 +1,17 @@
 // client/src/landingPages/components/Footer.jsx
-import { Bike, Car, Cog, FileText, Store } from 'lucide-react';
-import { FaFacebook, FaInstagram, FaWhatsapp } from 'react-icons/fa';
+import { Bike, Car, Cog, FileText, Mail, MapPin, Phone, Store } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { APP_NAME } from '../../shared/utils/constants.js';
 
-/*
- * Social links — put your real pages here (leave '' to show the icon without a link).
- * WhatsApp: https://wa.me/91XXXXXXXXXX (country code + number, no + or spaces)
- */
-const SOCIAL = [
-  { label: 'WhatsApp', icon: FaWhatsapp, href: '', hover: 'hover:bg-emerald-500' },
-  { label: 'Instagram', icon: FaInstagram, href: '', hover: 'hover:bg-pink-500' },
-  { label: 'Facebook', icon: FaFacebook, href: '', hover: 'hover:bg-blue-600' },
+const ADDRESS = 'No 12, 13 & 12/A, Kirthan Arcade, 3rd Floor, Aditya Nagar, Sandeep Unnikrishnan Road, Bangalore - 560097';
+
+const CONTACT = [
+  { icon: Mail, label: 'support@themotordesk.com', href: 'mailto:support@themotordesk.com' },
+  { icon: Phone, label: '+91 99724 52044', href: 'tel:+919972452044' },
+  { icon: MapPin, label: ADDRESS, href: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ADDRESS)}`, external: true },
 ];
+
+const DEVELOPER = { name: 'Abacco Technology', href: 'https://www.abaccotech.com/' };
 
 const COLUMNS = [
   {
@@ -75,9 +74,9 @@ export default function Footer() {
         </div>
         )}
 
-        <div className="grid gap-10 py-10 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid gap-10 py-10 sm:grid-cols-2 lg:grid-cols-12">
           {/* Brand */}
-          <div className="lg:col-span-2">
+          <div className="lg:col-span-3">
             <Link to="/" className="inline-flex items-center gap-2 font-display text-2xl font-bold">
               <Cog className="h-6 w-6 text-amberline" /> {APP_NAME}
             </Link>
@@ -94,7 +93,7 @@ export default function Footer() {
           </div>
 
           {COLUMNS.map((col) => (
-            <nav key={col.title} aria-label={col.title} className="text-sm">
+            <nav key={col.title} aria-label={col.title} className="text-sm lg:col-span-2">
               <p className="mb-3 font-semibold text-white">{col.title}</p>
               <ul className="space-y-2">
                 {col.links.map((l) => (
@@ -103,19 +102,41 @@ export default function Footer() {
               </ul>
             </nav>
           ))}
+
+          {/* Get in touch */}
+          <address className="text-sm not-italic lg:col-span-3">
+            <p className="mb-3 font-semibold text-white">Get in Touch</p>
+            <ul className="space-y-3">
+              {CONTACT.map(({ icon: Icon, label, href, external }) => (
+                <li key={label} className="flex items-start gap-2.5">
+                  <Icon className="mt-0.5 h-4 w-4 shrink-0 text-amberline" />
+                  <a
+                    href={href}
+                    className={`${linkCls} break-words leading-relaxed`}
+                    {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+                  >
+                    {label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </address>
         </div>
 
         {/* Bottom bar */}
-        <div className="flex flex-col-reverse items-start justify-between gap-4 border-t border-white/10 py-6 sm:flex-row sm:items-center">
+        <div className="flex flex-col items-start justify-between gap-2 border-t border-white/10 py-6 sm:flex-row sm:items-center">
           <p className="text-xs text-slate-400">© {new Date().getFullYear()} {APP_NAME}. All rights reserved.</p>
-          <div className="flex gap-2">
-            {SOCIAL.map(({ label, icon: Icon, href, hover }) => {
-              const cls = `flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white transition ${hover} hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amberline`;
-              return href
-                ? <a key={label} href={href} target="_blank" rel="noopener noreferrer" aria-label={label} className={cls}><Icon className="h-4 w-4" /></a>
-                : <span key={label} title={label} className={cls}><Icon className="h-4 w-4" /></span>;
-            })}
-          </div>
+          <p className="text-xs text-slate-400">
+            Built &amp; Developed by{' '}
+            <a
+              href={DEVELOPER.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-slate-200 transition hover:text-amberline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amberline rounded"
+            >
+              {DEVELOPER.name}
+            </a>
+          </p>
         </div>
       </div>
     </footer>

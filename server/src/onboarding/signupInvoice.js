@@ -300,7 +300,7 @@ export async function sendSignupInvoice(signupId) {
 
     // 2. PDF + email to the exact address from the payment form
     const pdf = await buildSignupInvoicePdf(signup, check.payment);
-    const registerUrl = `${env.CLIENT_URL.split(',')[0].trim().replace(/\/+$/, '')}/register?signup=${signup.id}`;
+    const registerUrl = `${env.CLIENT_URL.split(',')[0].trim().replace(/\/+$/, '')}/register?=${signup.id}`;
     await sendMail({
       to: signup.email,
       subject: `Payment received — ${signup.plan.name} plan · Invoice ${signup.invoiceNumber}`,
