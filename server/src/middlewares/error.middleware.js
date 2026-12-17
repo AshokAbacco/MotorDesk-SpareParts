@@ -24,6 +24,7 @@ export function errorHandler(err, req, res, _next) {
     success: false,
     message: status >= 500 && isProd ? 'Something went wrong' : error.message,
     ...(error.details ? { errors: error.details } : {}),
+    ...(error instanceof ApiError && error.code ? { code: error.code } : {}),
     ...(!isProd && status >= 500 ? { stack: err.stack } : {}),
   });
 }

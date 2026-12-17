@@ -4,6 +4,8 @@ import axios from 'axios';
 // .env gives the server root (http://localhost:5000/); all APIs live under /api/v1
 const root = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/').replace(/\/+$/, '');
 const TOKEN_KEY = 'motordesk-auth';
+export const SUBSCRIPTION_REQUIRED = 'SUBSCRIPTION_REQUIRED'; // server error code: free trial / plan expired
+export const SUBSCRIPTION_REQUIRED_EVENT = 'motordesk:subscription-required';
 
 // 60s: a free Render server sleeps after 15 min idle and needs ~30–60s to wake up on the next request
 const api = axios.create({ baseURL: `${root}/api/v1`, timeout: 60000 });
@@ -46,7 +48,10 @@ api.interceptors.response.use(
         window.location.href = `/login?next=${encodeURIComponent(window.location.pathname)}`;
       }
     }
-    return Promise.reject(Object.assign(new Error(message), { status, errors: error.response?.data?.errors }));
+    // Free trial / plan ran out → the dashboard swaps to the "choose a plan" screen (authStore listens)
+    const code = error.response?.data?.code;
+    if (status === 403 && code === SUBSCRIPTION_REQUIRED) window.dispatchEvent(new Event(SUBSCRIPTION_REQUIRED_EVENT));
+    return Promise.reject(Object.assign(new Error(message), { status, code, errors: error.response?.data?.errors }));
   }
 );
 

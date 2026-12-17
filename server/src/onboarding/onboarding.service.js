@@ -14,16 +14,20 @@ import { isRazorpayConfigured } from '../config/env.js';
 import { prisma } from '../config/prisma.js';
 import { RAZORPAY_KEY_ID, razorpay } from '../config/razorpay.js';
 import { ensureRazorpay, isValidCheckoutSignature, toPaise } from '../payments/payments.service.js';
+import { getTrialPlan } from '../subscriptions/access.js';
 import { ApiError } from '../utils/ApiError.js';
 import { queueSignupInvoice } from './signupInvoice.js';
 
 const PURPOSE = 'VENDOR_SIGNUP';
 
-/** Plans on the /pricing page (Urban / Rural) */
-export const listSignupPlans = async () => ({
-  plans: await prisma.plan.findMany({ where: { isActive: true, area: { not: null } }, orderBy: { price: 'desc' } }),
-  paymentsEnabled: isRazorpayConfigured,
-});
+/** Plans on the /pricing page (Urban / Rural) + the 30-day Free Trial (null when an admin has switched it off) */
+export async function listSignupPlans() {
+  const [plans, trial] = await Promise.all([
+    prisma.plan.findMany({ where: { isActive: true, isTrial: false, area: { not: null } }, orderBy: { price: 'desc' } }),
+    getTrialPlan(),
+  ]);
+  return { plans, trialPlan: trial.isActive ? trial : null, paymentsEnabled: isRazorpayConfigured };
+}
 
 async function assertNotRegistered(email, phone) {
   const user = await prisma.user.findFirst({ where: { OR: [{ email }, { phone }] }, select: { email: true } });

@@ -1,6 +1,7 @@
 import { Check } from 'lucide-react';
 import { useState } from 'react';
 import toast from 'react-hot-toast';
+import { useAuthStore } from '../../../landingPages/store/authStore.js';
 import useFetch from '../../../shared/hooks/useFetch.js';
 import Button from '../../../shared/ui/Button.jsx';
 import Spinner from '../../../shared/ui/Spinner.jsx';
@@ -13,6 +14,7 @@ export default function SubscriptionPanel() {
   const sub = useFetch(getMySubscription, []);
   const plans = useFetch(getPlans, []);
   const [busy, setBusy] = useState('');
+  const refreshMe = useAuthStore((s) => s.refreshMe);
 
   if (sub.loading || plans.loading) return <Spinner />;
   const active = sub.data?.active;
@@ -34,6 +36,7 @@ export default function SubscriptionPanel() {
       }
       toast.success(`You are now on the ${plan.name} plan`);
       sub.reload();
+      refreshMe(); // ends the free-trial countdown / reminder straight away
     } catch (e) {
       toast.error(e.message);
     } finally {
@@ -45,7 +48,7 @@ export default function SubscriptionPanel() {
     <div className="space-y-4">
       <div className="card p-5">
         {active ? (
-          <p className="text-sm text-slate-600">Current plan: <span className="font-semibold text-slate-900">{active.plan.name}</span> · up to {active.plan.maxSkus} SKUs · renews/ends {formatDate(active.endDate)}</p>
+          <p className="text-sm text-slate-600">Current plan: <span className="font-semibold text-slate-900">{active.plan.name}</span> · up to {active.plan.maxSkus} SKUs · {active.plan.isTrial ? `free trial ends ${formatDate(active.endDate)} — choose a plan below to continue after that` : `renews/ends ${formatDate(active.endDate)}`}</p>
         ) : (
           <p className="text-sm text-slate-600">No active plan — you are on the free tier (50 SKUs).</p>
         )}

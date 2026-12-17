@@ -1,11 +1,16 @@
 // client/src/landingPages/pricing/PricingPage.jsx
-import { Building2, CheckCircle2, CreditCard, ShieldCheck, ShoppingBag, Store, Trees, UserPlus } from 'lucide-react';
+import { AlarmClock, Building2, CheckCircle2, CreditCard, Gift, Loader2, Lock, ShieldCheck, ShoppingBag, Store, Trees, UserPlus } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import toast from 'react-hot-toast';
+import { Link, useNavigate } from 'react-router-dom';
+import useAuth from '../../shared/hooks/useAuth.js';
 import Spinner from '../../shared/ui/Spinner.jsx';
 import { formatCurrency } from '../../shared/utils/formatCurrency.js';
+import { trialState } from '../../shared/utils/planAccess.js';
+import { openRazorpayCheckout } from '../../shared/utils/razorpay.js';
+import { useAuthStore } from '../store/authStore.js';
 import SignupPaymentModal from './components/SignupPaymentModal.jsx';
-import { getSignupPlans } from './pricing.api.js';
+import { cancelUpgrade, getSignupPlans, startUpgrade, verifyUpgrade } from './pricing.api.js';
 
 // Which plan fits which shop location
 const AREAS = {
@@ -14,18 +19,54 @@ const AREAS = {
 };
 
 const STEPS = [
-  { icon: CreditCard, title: 'Buy your plan', text: 'Pick the plan for your shop’s location and pay securely with Razorpay.' },
-  { icon: UserPlus, title: 'Create your shop account', text: 'Your shop details are filled in for you — just add a password and what you sell.' },
-  { icon: ShieldCheck, title: 'Start selling', text: 'After a quick admin check, add stock and take orders from customers nearby.' },
+  { icon: CreditCard, title: 'Start free or buy your plan', text: 'Try MotorDesk free for 30 days, or pick the plan for your shop’s location and pay securely with Razorpay.' },
+  { icon: UserPlus, title: 'Create your shop account', text: 'Add your shop details, a password and what you sell — paid plans come with the details filled in.' },
+  { icon: ShieldCheck, title: 'Start selling', text: 'Add stock and take orders from customers nearby. Upgrade any time — your data stays as it is.' },
 ];
 
-/** Pricing page for shop owners: Urban / Rural plans → Buy → payment form → Razorpay → register */
+/**
+ * Pricing page for shop owners.
+ *  - Visitors: Free Trial → register (no payment) · Urban / Rural → Buy → payment form → Razorpay → register
+ *  - Logged-in shop (on the free trial, or after it expired): Urban / Rural → Razorpay → same shop, back to the dashboard
+ */
 export default function PricingPage() {
   const [data, setData] = useState(null);
   const [area, setArea] = useState('URBAN');
   const [buying, setBuying] = useState(null);
+  const [upgrading, setUpgrading] = useState('');
+  const { isVendor, vendor } = useAuth();
+  const refreshMe = useAuthStore((s) => s.refreshMe);
+  const navigate = useNavigate();
+  const trial = trialState(vendor?.access);
 
-  useEffect(() => { getSignupPlans().then((r) => setData(r.data)).catch(() => setData({ plans: [], paymentsEnabled: false })); }, []);
+  useEffect(() => { getSignupPlans().then((r) => setData(r.data)).catch(() => setData({ plans: [], trialPlan: null, paymentsEnabled: false })); }, []);
+  useEffect(() => { if (isVendor) refreshMe(); }, [isVendor, refreshMe]); // latest trial / plan status
+
+  /** Existing shop buys a paid plan — activates only after Razorpay confirms the payment */
+  const upgrade = async (plan) => {
+    setUpgrading(plan.id);
+    try {
+      const { data: res } = await startUpgrade(plan.id);
+      if (res.payment) {
+        const result = await openRazorpayCheckout(res.payment);
+        if (result.status !== 'success') {
+          await cancelUpgrade(res.payment.paymentId).catch(() => {});
+          toast(result.error ? `Payment failed: ${result.error}. Your plan was not changed.` : 'Payment cancelled — your plan was not changed.', { icon: 'ℹ️', duration: 5000 });
+          return;
+        }
+        await verifyUpgrade(result.response);
+      }
+      await refreshMe();
+      toast.success(`Payment successful! You are now on the ${plan.name} plan.`, { duration: 5000 });
+      navigate('/vendor/dashboard');
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setUpgrading('');
+    }
+  };
+
+  const showTrialCard = Boolean(data?.trialPlan);
 
   return (
     <>
@@ -50,12 +91,28 @@ export default function PricingPage() {
         </div>
       </section>
 
-      <section className="relative mx-auto -mt-20 max-w-4xl px-4">
+      <section className={`relative mx-auto -mt-20 px-4 ${showTrialCard ? 'max-w-6xl' : 'max-w-4xl'}`}>
+        {/* Logged-in shop: where its trial stands */}
+        {isVendor && (trial.expired || trial.onTrial) && (
+          <div role="status" className={`mb-5 flex items-start gap-2 rounded-2xl p-4 text-sm shadow-xl ${trial.expired ? 'bg-white text-red-700 ring-1 ring-red-200' : 'bg-white text-slate-700 ring-1 ring-slate-200'}`}>
+            {trial.expired ? <Lock className="mt-0.5 h-4 w-4 shrink-0" /> : <AlarmClock className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />}
+            <p>
+              {trial.expired
+                ? trial.message
+                : <>You’re on the <b>Free Trial</b> — {trial.daysLeft} day{trial.daysLeft === 1 ? '' : 's'} left. Choose a plan below to keep using MotorDesk without interruption.</>}
+              {' '}Your shop and all its data stay exactly as they are.
+            </p>
+          </div>
+        )}
+
         {!data ? <div className="rounded-3xl bg-white py-16 shadow-xl"><Spinner /></div> : (
-          <div className="grid gap-5 md:grid-cols-2">
+          <div className={`grid gap-5 md:grid-cols-2 ${showTrialCard ? 'lg:grid-cols-3' : ''}`}>
+            {showTrialCard && <TrialCard plan={data.trialPlan} isVendor={isVendor} />}
+
             {data.plans.map((p) => {
               const a = AREAS[p.area];
               const picked = p.area === area;
+              const busy = upgrading === p.id;
               return (
                 <article key={p.id}
                   className={`relative flex flex-col rounded-3xl bg-white p-7 shadow-xl transition duration-300 ${picked ? 'ring-4 ring-amberline md:-translate-y-2' : 'ring-1 ring-slate-200'}`}>
@@ -74,14 +131,15 @@ export default function PricingPage() {
                   <ul className="mt-6 flex-1 space-y-2.5 text-sm text-slate-700">
                     {p.features.map((f) => <li key={f} className="flex items-start gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" /> {f}</li>)}
                   </ul>
-                  <button type="button" onClick={() => setBuying(p)} disabled={!data.paymentsEnabled}
-                    className={`mt-7 w-full rounded-xl py-3 font-semibold transition focus-visible:outline-none focus-visible:ring-4 disabled:cursor-not-allowed disabled:opacity-50 ${picked ? 'bg-brand-600 text-white hover:bg-brand-700 focus-visible:ring-brand-200' : 'bg-slate-900 text-white hover:bg-slate-800 focus-visible:ring-slate-300'}`}>
-                    Buy {p.name}
+                  <button type="button" onClick={() => (isVendor ? upgrade(p) : setBuying(p))} disabled={!data.paymentsEnabled || Boolean(upgrading)}
+                    className={`mt-7 flex w-full items-center justify-center gap-2 rounded-xl py-3 font-semibold transition focus-visible:outline-none focus-visible:ring-4 disabled:cursor-not-allowed disabled:opacity-50 ${picked ? 'bg-brand-600 text-white hover:bg-brand-700 focus-visible:ring-brand-200' : 'bg-slate-900 text-white hover:bg-slate-800 focus-visible:ring-slate-300'}`}>
+                    {busy && <Loader2 className="h-4 w-4 animate-spin" />}
+                    {isVendor ? `${busy ? 'Opening payment…' : `Upgrade to ${p.name}`}` : `Buy ${p.name}`}
                   </button>
                 </article>
               );
             })}
-            {data.plans.length === 0 && <p className="rounded-3xl bg-white p-10 text-center text-slate-500 shadow-xl md:col-span-2">Plans are being set up — please check back soon.</p>}
+            {data.plans.length === 0 && !showTrialCard && <p className="rounded-3xl bg-white p-10 text-center text-slate-500 shadow-xl md:col-span-2">Plans are being set up — please check back soon.</p>}
           </div>
         )}
         {data && !data.paymentsEnabled && data.plans.length > 0 && (
@@ -108,5 +166,37 @@ export default function PricingPage() {
 
       <SignupPaymentModal plan={buying} onClose={() => setBuying(null)} />
     </>
+  );
+}
+
+/** 30 Days Free Trial — no payment; opens the shop registration form */
+function TrialCard({ plan, isVendor }) {
+  return (
+    <article className="relative flex flex-col rounded-3xl bg-white p-7 shadow-xl ring-1 ring-slate-200 md:col-span-2 lg:col-span-1">
+      <span className="absolute -top-3 left-7 rounded-full bg-emerald-600 px-3 py-1 text-xs font-bold uppercase tracking-wide text-white">No payment needed</span>
+      <div className="flex items-center gap-3">
+        <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700"><Gift className="h-5 w-5" /></span>
+        <div>
+          <h2 className="font-display text-2xl font-bold text-slate-900">Free Trial</h2>
+          <p className="text-xs text-slate-500">Try every feature before you pay.</p>
+        </div>
+      </div>
+      <p className="mt-6 flex items-end gap-1">
+        <span className="font-display text-6xl font-bold leading-none text-slate-900">{formatCurrency(0).replace(/\.00$/, '')}</span>
+        <span className="pb-1 text-sm text-slate-500">/ 30 days</span>
+      </p>
+      <p className="mt-2 inline-flex w-fit rounded-lg bg-emerald-50 px-2.5 py-1 text-sm font-semibold text-emerald-700">30 Days Free Trial</p>
+      <ul className="mt-5 flex-1 space-y-2.5 text-sm text-slate-700">
+        {plan.features.map((f) => <li key={f} className="flex items-start gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" /> {f}</li>)}
+      </ul>
+      {isVendor ? (
+        <p className="mt-7 w-full rounded-xl bg-slate-100 py-3 text-center text-sm font-medium text-slate-500">Free trial is for new shops</p>
+      ) : (
+        <Link to="/register?plan=trial"
+          className="mt-7 w-full rounded-xl bg-emerald-600 py-3 text-center font-semibold text-white transition hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-200">
+          Start 30-day free trial
+        </Link>
+      )}
+    </article>
   );
 }

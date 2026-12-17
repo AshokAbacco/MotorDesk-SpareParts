@@ -3,6 +3,7 @@ import { LogOut, Menu, Store } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import useAuth from '../../shared/hooks/useAuth.js';
 import NotificationBell from '../../shared/ui/NotificationBell.jsx';
+import { trialState } from '../../shared/utils/planAccess.js';
 import StatusBadge from './StatusBadge.jsx';
 import { useUiStore } from '../store/uiStore.js';
 
@@ -10,6 +11,7 @@ export default function Topbar() {
   const { user, vendor, isVendor, logout } = useAuth();
   const toggleSidebar = useUiStore((s) => s.toggleSidebar);
   const navigate = useNavigate();
+  const trial = trialState(vendor?.access);
 
   return (
     <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-slate-200 bg-white/95 px-4 backdrop-blur sm:px-6">
@@ -19,6 +21,14 @@ export default function Topbar() {
           <Store className="h-4 w-4 shrink-0 text-slate-400" />
           <span className="truncate font-medium text-slate-800">{vendor.shopName}</span>
           {vendor.status !== 'APPROVED' && <StatusBadge status={vendor.status} />}
+          {/* Current plan for free-trial shops */}
+          {trial.onTrial && (
+            <span className="inline-flex shrink-0 items-center rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200"
+              title={`Free Trial · ${trial.daysLeft} day${trial.daysLeft === 1 ? '' : 's'} left`}>
+              Free Trial<span className="hidden sm:inline">&nbsp;· {trial.daysLeft}d left</span>
+            </span>
+          )}
+          {trial.expired && <StatusBadge status="EXPIRED" />}
         </div>
       )}
       <div className="ml-auto flex items-center gap-3">

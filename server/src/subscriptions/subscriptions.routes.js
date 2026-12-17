@@ -9,12 +9,12 @@ import { planSchema, subscribeSchema, updatePlanSchema } from './subscriptions.v
 
 const router = Router();
 const admin = [authenticate, authorize('ADMIN')];
-const vendor = [authenticate, authorize('VENDOR'), attachTenant({ requireApproved: false })];
+const vendor = [authenticate, authorize('VENDOR'), attachTenant({ requireApproved: false, allowExpired: true })];
 
 // Public pricing page
 router.get('/plans', asyncHandler(ctrl.listActivePlans));
 
-// Vendor
+// Vendor (also open to shops whose free trial has expired, so they can buy a plan)
 router.get('/me', ...vendor, asyncHandler(ctrl.current));
 router.post('/subscribe', ...vendor, validate({ body: subscribeSchema }), asyncHandler(ctrl.subscribe));
 

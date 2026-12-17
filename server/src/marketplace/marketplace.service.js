@@ -1,12 +1,13 @@
 // server/src/marketplace/marketplace.service.js
 import { prisma } from '../config/prisma.js';
 import { buildProductWhere } from '../products/products.service.js';
+import { SELLING_VENDOR_WHERE } from '../subscriptions/access.js';
 import { ApiError } from '../utils/ApiError.js';
 import { round2 } from '../utils/money.js';
 import { buildMeta, getPagination } from '../utils/pagination.js';
 
-// A sellable offer: listed, in stock, from an approved shop
-const offerWhere = { isListed: true, stock: { gt: 0 }, vendor: { status: 'APPROVED' } };
+// A sellable offer: listed, in stock, from an approved shop whose free trial / plan hasn't run out
+const offerWhere = { isListed: true, stock: { gt: 0 }, vendor: SELLING_VENDOR_WHERE };
 const offerSelect = {
   id: true, price: true, mrp: true, stock: true,
   vendor: {
@@ -160,13 +161,13 @@ export async function validateCart(items) {
     where: { id: { in: items.map((i) => i.inventoryId) } },
     include: {
       product: true,
-      vendor: { select: { id: true, shopName: true, status: true, upiId: true, codEnabled: true, deliveryEnabled: true, deliveryCharge: true } },
+      vendor: { select: { id: true, shopName: true, status: true, accessStatus: true, upiId: true, codEnabled: true, deliveryEnabled: true, deliveryCharge: true } },
     },
   });
   const byId = new Map(rows.map((r) => [r.id, r]));
   return items.map((i) => {
     const r = byId.get(i.inventoryId);
-    const available = r && r.isListed && r.product.isActive && r.vendor.status === 'APPROVED' && r.stock > 0;
+    const available = r && r.isListed && r.product.isActive && r.vendor.status === 'APPROVED' && !['TRIAL_EXPIRED', 'PAID_EXPIRED'].includes(r.vendor.accessStatus) && r.stock > 0;
     return {
       inventoryId: i.inventoryId,
       requestedQty: i.quantity,

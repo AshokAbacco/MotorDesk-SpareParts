@@ -1,8 +1,10 @@
 import { prisma } from '../config/prisma.js';
 import { createPayment } from '../payments/payments.service.js';
 import { ApiError } from '../utils/ApiError.js';
+import { resolveAccess } from './access.js';
 
-export const listActivePlans = () => prisma.plan.findMany({ where: { isActive: true }, orderBy: { price: 'asc' } });
+// The Free Trial plan is given once at registration — it's never listed for buying / switching
+export const listActivePlans = () => prisma.plan.findMany({ where: { isActive: true, isTrial: false }, orderBy: { price: 'asc' } });
 
 export const listAllPlans = () =>
   prisma.plan.findMany({
@@ -17,18 +19,25 @@ export const deactivatePlan = (id) => prisma.plan.update({ where: { id }, data: 
 export async function current(vendorId) {
   // Expire lapsed subscriptions lazily
   await prisma.subscription.updateMany({ where: { vendorId, status: 'ACTIVE', endDate: { lt: new Date() } }, data: { status: 'EXPIRED' } });
+  const vendor = await prisma.vendor.findUnique({ where: { id: vendorId } });
+  const access = await resolveAccess(vendor);
   const [active, history] = await Promise.all([
     prisma.subscription.findFirst({ where: { vendorId, status: 'ACTIVE' }, include: { plan: true }, orderBy: { endDate: 'desc' } }),
     prisma.subscription.findMany({ where: { vendorId }, include: { plan: true }, orderBy: { createdAt: 'desc' }, take: 10 }),
   ]);
-  return { active, history };
+  return { active, history, access };
 }
 
 /** Cancels the current plan and starts a new one (used for free plans and after a verified payment) */
 export async function activateSubscription(tx, vendorId, plan, paymentId = null) {
   await tx.subscription.updateMany({ where: { vendorId, status: 'ACTIVE' }, data: { status: 'CANCELLED' } });
   const endDate = new Date(Date.now() + plan.durationDays * 24 * 60 * 60 * 1000);
-  return tx.subscription.create({ data: { vendorId, planId: plan.id, endDate, paymentId }, include: { plan: true } });
+  const subscription = await tx.subscription.create({ data: { vendorId, planId: plan.id, endDate, paymentId }, include: { plan: true } });
+  // A free-trial shop that buys a plan gets full access back straight away (same shop, same data)
+  if (!plan.isTrial) {
+    await tx.vendor.updateMany({ where: { id: vendorId, trialStartedAt: { not: null } }, data: { accessStatus: 'PAID_ACTIVE' } });
+  }
+  return subscription;
 }
 
 /**
@@ -39,6 +48,10 @@ export async function activateSubscription(tx, vendorId, plan, paymentId = null)
 export async function subscribe(user, vendorId, planId) {
   const plan = await prisma.plan.findFirst({ where: { id: planId, isActive: true } });
   if (!plan) throw ApiError.notFound('Plan not found');
+  if (plan.isTrial) throw ApiError.badRequest('The free trial is only available once, when a shop registers. Please choose a paid plan.');
+  // Free-trial shops continue only with a paid plan (a ₹0 plan would skip payment)
+  const vendor = await prisma.vendor.findUnique({ where: { id: vendorId }, select: { trialStartedAt: true } });
+  if (vendor?.trialStartedAt && Number(plan.price) <= 0) throw ApiError.badRequest('Please choose a paid plan to continue using MotorDesk.');
 
   const skuCount = await prisma.inventory.count({ where: { vendorId } });
   if (skuCount > plan.maxSkus) throw ApiError.badRequest(`You have ${skuCount} SKUs; this plan allows ${plan.maxSkus}`);

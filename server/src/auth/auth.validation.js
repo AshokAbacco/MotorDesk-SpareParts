@@ -20,6 +20,7 @@ export const registerSchema = z
     addressLine: z.string().trim().optional(),
     inventoryType: z.enum(INVENTORY_TYPES, { message: 'Choose Car, Bike or Both' }).optional(),
     signupId: z.string().uuid().optional(), // paid plan from the /pricing page (required for shops when payments are on)
+    plan: z.enum(['TRIAL']).optional(), // "Start free trial" on the /pricing page — no payment
   })
   .superRefine((d, ctx) => {
     if (d.role === 'VENDOR') {
@@ -27,6 +28,11 @@ export const registerSchema = z
       if (!d.state) ctx.addIssue({ code: 'custom', path: ['state'], message: 'State is required for GST' });
       if (!d.phone) ctx.addIssue({ code: 'custom', path: ['phone'], message: 'Phone is required for shops' });
       if (!d.inventoryType) ctx.addIssue({ code: 'custom', path: ['inventoryType'], message: 'Select what your shop sells: Car, Bike or Both' });
+      if (d.plan === 'TRIAL' && !d.addressLine) ctx.addIssue({ code: 'custom', path: ['addressLine'], message: 'Shop address is required' });
+      if (d.plan === 'TRIAL' && !d.city) ctx.addIssue({ code: 'custom', path: ['city'], message: 'City is required' });
+      if (d.plan === 'TRIAL' && d.signupId) ctx.addIssue({ code: 'custom', path: ['plan'], message: 'Choose either the free trial or your paid plan' });
+    } else if (d.plan) {
+      ctx.addIssue({ code: 'custom', path: ['plan'], message: 'The free trial is for shop accounts' });
     }
   });
 

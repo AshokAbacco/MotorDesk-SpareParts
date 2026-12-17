@@ -6,6 +6,7 @@ import { purgeOld as purgeOldNotifications } from './notifications/notifications
 import { retryDueSignupInvoices } from './onboarding/signupInvoice.js';
 import { releaseExpiredUpi } from './orders/orders.service.js';
 import { releaseExpired } from './payments/payments.service.js';
+import { syncTrialAccess } from './subscriptions/access.js';
 
 async function start() {
   try {
@@ -23,8 +24,15 @@ async function start() {
   if (!isRazorpayConfigured) console.warn('⚠️  Razorpay not configured — only Cash on Delivery is offered at checkout');
   if (!isMailConfigured) console.warn('⚠️  Microsoft 365 email not configured (MS_TENANT_ID / MS_CLIENT_ID / MS_CLIENT_SECRET / MS_SMTP_USER) — payment invoices won’t be emailed');
 
+  // Free trials / plans that ran out → saved as expired (hides those shops from the marketplace)
+  const syncTrials = () => syncTrialAccess()
+    .then((n) => n && console.log(`⏳ Updated plan access for ${n} free-trial shop(s)`))
+    .catch((e) => console.error('Free-trial sync failed:', e.message));
+  syncTrials();
+
   // Every 5 min: release stock held by online orders that were never paid
   const sweeper = setInterval(() => {
+    syncTrials();
     Promise.all([releaseExpired(), releaseExpiredUpi()])
       .then(([a, b]) => a + b && console.log(`🧹 Released ${a + b} unpaid online checkout(s)`))
       .catch((e) => console.error('Payment sweep failed:', e.message));

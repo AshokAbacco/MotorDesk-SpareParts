@@ -1,5 +1,5 @@
 // client/src/landingPages/auth/components/RegisterForm.jsx
-import { BadgeCheck, CreditCard, Eye, EyeOff, ShoppingBag, Store } from 'lucide-react';
+import { BadgeCheck, CreditCard, Eye, EyeOff, Gift, ShoppingBag, Store } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -43,9 +43,11 @@ const ROLES = [
 ];
 
 export default function RegisterForm() {
-  const [form, setForm] = useState({ role: 'CUSTOMER', name: '', email: '', phone: '', password: '', confirmPassword: '', shopName: '', inventoryType: '', gstin: '', addressLine: '', city: '', state: '', pincode: '' });
-  // Shops buy a plan on /pricing first; after paying they land here with ?signup=<id> and the details prefilled
+  // "Start 30-day free trial" on /pricing lands here with ?plan=trial (shop account, no payment)
   const [searchParams] = useSearchParams();
+  const trialMode = searchParams.get('plan') === 'trial';
+  const [form, setForm] = useState({ role: trialMode ? 'VENDOR' : 'CUSTOMER', name: '', email: '', phone: '', password: '', confirmPassword: '', shopName: '', inventoryType: '', gstin: '', addressLine: '', city: '', state: '', pincode: '' });
+  // Shops buy a plan on /pricing first; after paying they land here with ?signup=<id> and the details prefilled
   const signupId = searchParams.get('signup');
   const [paid, setPaid] = useState(null);
   const [paymentsOn, setPaymentsOn] = useState(true);
@@ -54,7 +56,8 @@ export default function RegisterForm() {
   const setSession = useAuthStore((s) => s.setSession);
   const navigate = useNavigate();
   const isVendor = form.role === 'VENDOR';
-  const needsPlan = isVendor && paymentsOn && !paid;
+  const onTrial = isVendor && trialMode && !paid;
+  const needsPlan = isVendor && paymentsOn && !paid && !onTrial;
 
   useEffect(() => { api.get('/payments/config').then((r) => setPaymentsOn(Boolean(r.data?.razorpayEnabled))).catch(() => {}); }, []);
   useEffect(() => {
@@ -90,10 +93,14 @@ export default function RegisterForm() {
       Object.entries(form).filter(([k, v]) => v !== '' && k !== 'confirmPassword' && (isVendor || !['shopName', 'inventoryType', 'gstin', 'addressLine', 'city', 'state', 'pincode'].includes(k)))
     );
     if (isVendor && paid) payload.signupId = paid.signupId;
+    if (onTrial) payload.plan = 'TRIAL';
     try {
       const res = await register(payload);
       setSession(res.data);
-      toast.success(isVendor ? 'Shop registered! Waiting for admin approval.' : 'Account created');
+      const trialStarted = res.data.user.vendor?.access?.status === 'TRIAL_ACTIVE';
+      toast.success(trialStarted
+        ? 'Your 30-day free trial has started — welcome to MotorDesk!'
+        : isVendor ? 'Shop registered! Waiting for admin approval.' : 'Account created', { duration: trialStarted ? 5000 : 4000 });
       navigate(homeForRole(res.data.user.role), { replace: true });
     } catch (err) {
       if (err.errors) setErrors(Object.fromEntries(err.errors.map((x) => [x.field.replace('body.', ''), x.message])));
@@ -122,8 +129,17 @@ export default function RegisterForm() {
       {needsPlan && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
           <p className="flex items-center gap-2 font-semibold"><CreditCard className="h-4 w-4" /> Choose a plan to register your shop</p>
-          <p className="mt-1">Shops buy a plan first (Urban ₹500 / Rural ₹350). After paying you come back here with your details filled in.</p>
-          <Link to="/pricing" className="mt-3 inline-flex rounded-lg bg-brand-600 px-4 py-2 font-medium text-white hover:bg-brand-700">See plans & pricing</Link>
+          <p className="mt-1">Start with a 30-day free trial (no payment), or buy a plan (Urban ₹500 / Rural ₹350) and come back here with your details filled in.</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Link to="/register?plan=trial" className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 font-medium text-white hover:bg-emerald-700"><Gift className="h-4 w-4" /> Start free trial</Link>
+            <Link to="/pricing" className="inline-flex rounded-lg bg-brand-600 px-4 py-2 font-medium text-white hover:bg-brand-700">See plans & pricing</Link>
+          </div>
+        </div>
+      )}
+      {onTrial && (
+        <div className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
+          <Gift className="mt-0.5 h-4 w-4 shrink-0" />
+          <p><b>30 Days Free Trial</b> — no payment needed. Fill in your shop details to go straight to your dashboard with every feature unlocked. After 30 days, choose a plan to continue.</p>
         </div>
       )}
       {isVendor && paid && (
@@ -165,16 +181,16 @@ export default function RegisterForm() {
             />
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Input className="sm:col-span-2" label="Shop address" name="addressLine" value={form.addressLine} onChange={onChange} error={errors.addressLine} />
+            <Input className="sm:col-span-2" label="Shop address" name="addressLine" value={form.addressLine} onChange={onChange} error={errors.addressLine} required={onTrial} />
             <Input label="GSTIN (optional)" name="gstin" value={form.gstin} onChange={onChange} error={errors.gstin} maxLength={15} />
-            <Input label="City" name="city" value={form.city} onChange={onChange} />
+            <Input label="City" name="city" value={form.city} onChange={onChange} error={errors.city} required={onTrial} />
             <Select label="State" name="state" value={form.state} onChange={onChange} options={INDIAN_STATES} placeholder="Select state" error={errors.state} required />
             <Input label="Pincode" name="pincode" value={form.pincode} onChange={onChange} error={errors.pincode} maxLength={6} />
           </div>
         </div>
       )}
 
-      <Button type="submit" loading={loading} className="w-full">{isVendor ? 'Create shop account' : 'Create account'}</Button>
+      <Button type="submit" loading={loading} className="w-full">{onTrial ? 'Start my 30-day free trial' : isVendor ? 'Create shop account' : 'Create account'}</Button>
       </>)}
       <p className="text-center text-sm text-slate-600">
         Already registered? <Link to="/login" className="font-medium text-brand-600 hover:underline">Log in</Link>

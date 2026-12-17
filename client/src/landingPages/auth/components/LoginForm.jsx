@@ -22,6 +22,13 @@ export default function LoginForm() {
     try {
       const res = await login(form);
       setSession(res.data);
+      const access = res.data.user.vendor?.access;
+      if (access?.blocked) {
+        // Free trial (or plan) expired: the dashboard shows this message with a "Choose Plan" button
+        toast.error(access.message, { duration: 8000 });
+        navigate(homeForRole(res.data.user.role), { replace: true });
+        return;
+      }
       toast.success(`Welcome back, ${res.data.user.name.split(' ')[0]}`);
       navigate(params.get('next') || homeForRole(res.data.user.role), { replace: true });
     } catch (err) {

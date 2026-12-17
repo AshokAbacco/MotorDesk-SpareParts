@@ -5,6 +5,7 @@ import { createFromOrder } from '../invoices/invoices.service.js';
 import { attachCrmMatch } from '../garages/crmCustomerMatch.js';
 import { notifyOrder, notifyOrders } from '../notifications/notifications.service.js';
 import { createPayment, ensureRazorpay, refundOrder } from '../payments/payments.service.js';
+import { SELLING_VENDOR_WHERE } from '../subscriptions/access.js';
 import { ApiError } from '../utils/ApiError.js';
 import { env } from '../config/env.js';
 import { calculateGst } from '../utils/gst.js';
@@ -44,7 +45,7 @@ export async function create(user, { items, shippingAddress, paymentMode, fulfil
 
   const created = await prisma.$transaction(async (tx) => {
     const rows = await tx.inventory.findMany({
-      where: { id: { in: items.map((i) => i.inventoryId) }, isListed: true, product: { isActive: true }, vendor: { status: 'APPROVED' } },
+      where: { id: { in: items.map((i) => i.inventoryId) }, isListed: true, product: { isActive: true }, vendor: SELLING_VENDOR_WHERE },
       include: { product: true, vendor: true },
     });
     const byId = new Map(rows.map((r) => [r.id, r]));

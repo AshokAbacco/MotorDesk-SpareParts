@@ -75,6 +75,14 @@ enum SubscriptionStatus {
   CANCELLED
 }
 
+// Free-trial shops only (null for shops that signed up with a paid plan before the trial existed)
+enum VendorAccessStatus {
+  TRIAL_ACTIVE // within the 30-day free trial
+  TRIAL_EXPIRED // trial over, no paid plan → dashboard blocked
+  PAID_ACTIVE // upgraded to a paid plan
+  PAID_EXPIRED // the paid plan bought after the trial has lapsed → dashboard blocked
+}
+
 enum PaymentPurpose {
   MARKETPLACE_ORDER
   SUBSCRIPTION
@@ -103,8 +111,8 @@ model User {
 }
 
 model Vendor {
-  id              String        @id @default(uuid())
-  userId          String        @unique
+  id              String              @id @default(uuid())
+  userId          String              @unique
   shopName        String
   gstin           String?
   phone           String?
@@ -116,16 +124,20 @@ model Vendor {
   upiId           String? // e.g. sriramauto@okicici — customers pay this shop directly
   upiName         String? // payee name shown in the UPI app
   upiNumber       String? // UPI-linked mobile number (shown to customers as an alternative)
-  inventoryType   InventoryType @default(BOTH) // chosen at registration; controls Car / Bike access
+  inventoryType   InventoryType       @default(BOTH) // chosen at registration; controls Car / Bike access
   // Order options the shop controls (Payment settings → Order options)
-  codEnabled      Boolean       @default(true) // Cash on delivery for DELIVERY orders (pickup orders can always pay at the shop)
-  deliveryEnabled Boolean       @default(true) // false → customers can only pick up from the shop
-  deliveryCharge  Decimal       @default(0) @db.Decimal(10, 2) // flat charge added to DELIVERY orders
-  status          VendorStatus  @default(PENDING)
-  invoiceSeq      Int           @default(0) // per-vendor invoice counter
-  orderSeq        Int           @default(0)
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
+  codEnabled      Boolean             @default(true) // Cash on delivery for DELIVERY orders (pickup orders can always pay at the shop)
+  deliveryEnabled Boolean             @default(true) // false → customers can only pick up from the shop
+  deliveryCharge  Decimal             @default(0) @db.Decimal(10, 2) // flat charge added to DELIVERY orders
+  status          VendorStatus        @default(PENDING)
+  // 30-day free trial (Pricing page → Start free trial). Paid plan dates live in Subscription.
+  trialStartedAt  DateTime?
+  trialEndsAt     DateTime? // exactly 30 days after trialStartedAt; access stops at this moment
+  accessStatus    VendorAccessStatus?
+  invoiceSeq      Int                 @default(0) // per-vendor invoice counter
+  orderSeq        Int                 @default(0)
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
 
   user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   inventory     Inventory[]
@@ -137,6 +149,7 @@ model Vendor {
   products      Product[] // the shop's own catalog products
 
   @@index([status])
+  @@index([accessStatus])
 }
 
 // ─────────────────────────── CATALOG ───────────────────────────
@@ -372,6 +385,7 @@ model Plan {
   maxSkus      Int
   features     String[]
   area         PlanArea? // set = sign-up plan shown on the /pricing page (Urban / Rural shops)
+  isTrial      Boolean   @default(false) // the "Free Trial" plan — given once at registration, never bought or switched to
   isActive     Boolean   @default(true)
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt

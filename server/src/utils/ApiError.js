@@ -1,8 +1,9 @@
 export class ApiError extends Error {
-  constructor(statusCode, message, details = undefined) {
+  constructor(statusCode, message, details = undefined, code = undefined) {
     super(message);
     this.statusCode = statusCode;
     this.details = details;
+    this.code = code; // machine-readable reason the app can act on (e.g. SUBSCRIPTION_REQUIRED)
     this.isOperational = true;
   }
 
