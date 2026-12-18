@@ -44,6 +44,11 @@ const schema = z.object({
   // Leave empty to switch the /api/v1/partner API off. Use a long random value (32+ chars).
   PARTNER_API_KEY: cleanKey,
 
+  // Phone notifications in the Motor Konnect app when a partner order changes (accepted, shipped...).
+  // Both empty = off. MOTOR_KONNECT_NOTIFY_KEY = NOTIFY_API_KEY on the Motor Konnect server.
+  MOTOR_KONNECT_API_URL: cleanKey, // e.g. https://moto-clients.onrender.com
+  MOTOR_KONNECT_NOTIFY_KEY: cleanKey,
+
   // Microsoft 365 email (Azure app with Microsoft Graph "Mail.Send" application permission)
   MS_TENANT_ID: cleanKey,
   MS_CLIENT_ID: cleanKey,

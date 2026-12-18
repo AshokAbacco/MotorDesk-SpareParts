@@ -1,6 +1,7 @@
 // server/src/notifications/notifications.service.js
 import { prisma } from '../config/prisma.js';
 import { ApiError } from '../utils/ApiError.js';
+import { pushToMotorKonnect } from './motorKonnectPush.js';
 
 // ─────────────── Reading (bell icon) ───────────────
 
@@ -162,7 +163,7 @@ const EVENTS = {
 const orderForNotice = {
   items: { select: { productName: true, quantity: true, inventory: { select: { product: { select: { hsnCode: true } } } } } },
   vendor: { select: { shopName: true, userId: true } },
-  customer: { select: { id: true, name: true } },
+  customer: { select: { id: true, name: true, phone: true } },
 };
 
 /**
@@ -179,6 +180,7 @@ export async function notifyOrder(orderId, event, extra = {}) {
     if (customer) rows.push({ ...customer, userId: o.customer.id, orderId: o.id, link: customerLink(o) });
     if (vendor) rows.push({ ...vendor, userId: o.vendor.userId, orderId: o.id, link: vendorLink(o) });
     if (rows.length) await prisma.notification.createMany({ data: rows });
+    if (customer) pushToMotorKonnect(o, event, customer);
   } catch (err) {
     console.error(`Notification "${event}" for order ${orderId} failed:`, err.message);
   }
