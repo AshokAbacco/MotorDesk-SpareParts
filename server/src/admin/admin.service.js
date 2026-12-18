@@ -5,6 +5,7 @@ import { ApiError } from '../utils/ApiError.js';
 import { hashPassword } from '../utils/hash.js';
 import { toNum } from '../utils/money.js';
 import { buildMeta, getPagination } from '../utils/pagination.js';
+import { planDetails, planStatusWhere, planSubscriptions, planSummary } from './vendorPlan.js';
 
 export async function analytics() {
   const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
@@ -45,8 +46,10 @@ export async function analytics() {
 
 export async function listVendors(query) {
   const pg = getPagination(query);
+  const now = new Date();
   const where = {};
   if (query.status) where.status = query.status;
+  if (query.planStatus) where.AND = [planStatusWhere(query.planStatus, now)];
   if (query.q) {
     where.OR = [
       { shopName: { contains: query.q, mode: 'insensitive' } },
@@ -54,18 +57,34 @@ export async function listVendors(query) {
       { user: { email: { contains: query.q, mode: 'insensitive' } } },
     ];
   }
-  const [items, total] = await prisma.$transaction([
+  const [vendors, total] = await prisma.$transaction([
     prisma.vendor.findMany({
       where, skip: pg.skip, take: pg.take, orderBy: { createdAt: 'desc' },
       include: {
         user: { select: { name: true, email: true, phone: true } },
-        subscriptions: { where: { status: 'ACTIVE' }, include: { plan: { select: { name: true } } }, take: 1 },
-        _count: { select: { inventory: true, orders: true, invoices: true } },
+        subscriptions: planSubscriptions,
       },
     }),
     prisma.vendor.count({ where }),
   ]);
+  const items = vendors.map(({ subscriptions, ...v }) => ({ ...v, ...planSummary({ ...v, subscriptions }, now) }));
   return { items, meta: buildMeta(total, pg) };
+}
+
+/** One shop with its owner, trial, subscriptions and payments (Vendors page → View) */
+export async function getVendor(id) {
+  const vendor = await prisma.vendor.findUnique({
+    where: { id },
+    select: {
+      id: true, shopName: true, gstin: true, phone: true, addressLine: true, city: true, state: true, pincode: true,
+      status: true, createdAt: true, trialStartedAt: true, trialEndsAt: true,
+      user: { select: { name: true, email: true, phone: true } },
+      subscriptions: { ...planSubscriptions, select: { ...planSubscriptions.select, payment: true } },
+    },
+  });
+  if (!vendor) throw ApiError.notFound('Vendor not found');
+  const { subscriptions, trialStartedAt, trialEndsAt, ...details } = vendor;
+  return { ...details, ...planDetails(vendor) };
 }
 
 export const setVendorStatus = (id, status) =>

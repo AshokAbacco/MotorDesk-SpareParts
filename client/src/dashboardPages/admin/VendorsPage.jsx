@@ -7,19 +7,31 @@ import useFetch from '../../shared/hooks/useFetch.js';
 import Input from '../../shared/ui/Input.jsx';
 import Pagination from '../../shared/ui/Pagination.jsx';
 import VendorApprovalTable from './components/VendorApprovalTable.jsx';
+import VendorDetailsModal from './components/VendorDetailsModal.jsx';
 import { getVendors, setVendorStatus } from './vendors.api.js';
 
-// '' = All (shown first and opened by default)
-const TABS = ['', 'PENDING', 'APPROVED', 'SUSPENDED', 'REJECTED'];
+// Each tab = the filter sent to the server. "All" is shown first and opened by default.
+const TABS = [
+  { label: 'All', filter: {} },
+  { label: 'Free Trial Active', filter: { planStatus: 'TRIAL_ACTIVE' } },
+  { label: 'Free Trial Expired', filter: { planStatus: 'TRIAL_EXPIRED' } },
+  { label: 'Paid Active', filter: { planStatus: 'PAID_ACTIVE' } },
+  { label: 'Paid Expired', filter: { planStatus: 'PAID_EXPIRED' } },
+  { label: 'Pending', filter: { status: 'PENDING' } },
+  { label: 'Approved', filter: { status: 'APPROVED' } },
+  { label: 'Suspended', filter: { status: 'SUSPENDED' } },
+  { label: 'Rejected', filter: { status: 'REJECTED' } },
+];
 
 export default function VendorsPage() {
-  const [status, setStatus] = useState('');
+  const [tab, setTab] = useState(TABS[0]);
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
   const [busyId, setBusyId] = useState('');
+  const [viewing, setViewing] = useState(null); // vendor opened with "View"
   const query = useDebounce(q);
 
-  const params = { page, ...(status && { status }), ...(query && { q: query }) };
+  const params = { page, ...tab.filter, ...(query && { q: query }) };
   const { data, meta, loading, reload } = useFetch(() => getVendors(params), [JSON.stringify(params)]);
 
   const onStatus = async (v, next) => {
@@ -29,24 +41,27 @@ export default function VendorsPage() {
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="page-title">Vendors</h1>
-          <p className="text-sm text-slate-500">Verify new shops and manage existing ones.</p>
+    <>
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h1 className="page-title">Vendors</h1>
+            <p className="text-sm text-slate-500">Verify new shops and manage existing ones.</p>
+          </div>
+          <Input icon={Search} className="w-full sm:w-72" placeholder="Shop, city or email" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} aria-label="Search vendors" />
         </div>
-        <Input icon={Search} className="w-full sm:w-72" placeholder="Shop, city or email" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} aria-label="Search vendors" />
+        <div className="flex gap-1 overflow-x-auto border-b border-slate-200">
+          {TABS.map((t) => (
+            <button key={t.label} onClick={() => { setTab(t); setPage(1); }}
+              className={`whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium ${tab === t ? 'border-brand-600 text-brand-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <VendorApprovalTable rows={data ?? []} loading={loading} onView={setViewing} onStatus={onStatus} busyId={busyId} />
+        <Pagination meta={meta} onPageChange={setPage} />
       </div>
-      <div className="flex gap-1 overflow-x-auto border-b border-slate-200">
-        {TABS.map((t) => (
-          <button key={t || 'all'} onClick={() => { setStatus(t); setPage(1); }}
-            className={`whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium ${status === t ? 'border-brand-600 text-brand-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}>
-            {t ? t.charAt(0) + t.slice(1).toLowerCase() : 'All'}
-          </button>
-        ))}
-      </div>
-      <VendorApprovalTable rows={data ?? []} loading={loading} onStatus={onStatus} busyId={busyId} />
-      <Pagination meta={meta} onPageChange={setPage} />
-    </div>
+      {viewing && <VendorDetailsModal vendor={viewing} onClose={() => setViewing(null)} />}
+    </>
   );
 }

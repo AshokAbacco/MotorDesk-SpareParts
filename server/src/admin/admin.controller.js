@@ -8,6 +8,7 @@ export const listVendors = async (req, res) => {
   const { items, meta } = await adminService.listVendors(req.validQuery);
   sendSuccess(res, items, 'OK', 200, meta);
 };
+export const getVendor = async (req, res) => sendSuccess(res, await adminService.getVendor(req.params.id));
 export const setVendorStatus = async (req, res) =>
   sendSuccess(res, await adminService.setVendorStatus(req.params.id, req.body.status), `Vendor ${req.body.status.toLowerCase()}`);
 

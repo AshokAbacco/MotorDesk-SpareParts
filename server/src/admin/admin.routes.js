@@ -15,6 +15,7 @@ router.use(authenticate, authorize('ADMIN'));
 
 router.get('/analytics', asyncHandler(ctrl.analytics));
 router.get('/vendors', validate({ query: listVendorsQuery }), asyncHandler(ctrl.listVendors));
+router.get('/vendors/:id', asyncHandler(ctrl.getVendor));
 router.patch('/vendors/:id/status', validate({ body: vendorStatusSchema }), asyncHandler(ctrl.setVendorStatus));
 
 // Customers

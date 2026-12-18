@@ -1,11 +1,13 @@
 // server/src/admin/admin.validation.js
 import { z } from 'zod';
+import { PLAN_STATUSES } from './vendorPlan.js';
 
 export const vendorStatusSchema = z.object({
   status: z.enum(['APPROVED', 'REJECTED', 'SUSPENDED', 'PENDING']),
 });
 export const listVendorsQuery = z.object({
   status: z.enum(['PENDING', 'APPROVED', 'REJECTED', 'SUSPENDED']).optional(),
+  planStatus: z.enum(PLAN_STATUSES).optional(),
   q: z.string().trim().optional(),
   page: z.coerce.number().int().optional(),
   limit: z.coerce.number().int().optional(),
